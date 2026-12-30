@@ -14,9 +14,9 @@ const logo=()=>{const data=window.axSAPLogoFix?.current?.()||localStorage.getIte
 const hasLogo=()=>!!logo();
 const company=()=>db.companySettings&&typeof db.companySettings==='object'?db.companySettings:{};
 function entries(record){return Array.isArray(record.items)&&record.items.length?record.items:[record]}
-function docLabel(t){return t==='quotation'?'SALES QUOTATION':t==='purchaseOrder'?'PURCHASE ORDER':t==='salesOrder'?'SALES ORDER':t==='deliveryChallan'?'DELIVERY CHALLAN':'TAX INVOICE'}
+function docLabel(t){return t==='quotation'?'SALES QUOTATION':t==='purchaseOrder'?'PURCHASE ORDER':t==='purchaseBill'?'PURCHASE BILL':t==='salesOrder'?'SALES ORDER':t==='deliveryChallan'?'DELIVERY CHALLAN':'TAX INVOICE'}
 function identifier(x,t,i){return get(x,'quotationNo','documentNo','invoiceNo','poNo','orderNo','no')||('Legacy '+docLabel(t)+' #'+(i+1))}
-function group(k){return k==='quotation'?'quotations':k==='purchaseOrder'?'purchaseOrders':k==='salesOrder'?'salesOrders':k==='deliveryChallan'?'challans':'invoices'}
+function group(k){return k==='quotation'?'quotations':k==='purchaseOrder'?'purchaseOrders':k==='purchaseBill'?'purchases':k==='salesOrder'?'salesOrders':k==='deliveryChallan'?'challans':'invoices'}
 function numberFormat(x){return amount(x)===null?'—':money(x)}
 function totals(x){
  const tax=s(x.taxType).replace(/\s+/g,'').toUpperCase();
@@ -53,7 +53,12 @@ function addressBox(title,name,address,gstin,contact,extra=''){
  (s(gstin)?'<div>GSTIN: '+esc(gstin)+'</div>':'')+(s(contact)?'<div>ATTN: '+esc(contact)+'</div>':'')+extra+'</div></section>';
 }
 function bank(){const v=company(),parts=[['Bank',v.bankName],['Account Name',v.accountName],['Account No.',v.accountNo],['IFSC',v.ifsc],['Branch',v.branch]].filter(x=>s(x[1]));return parts.length?'<div class="axSapBank"><h3>BANK DETAILS</h3>'+parts.map(p=>'<div><span>'+esc(p[0])+'</span><b>'+esc(p[1])+'</b></div>').join('')+'</div>':''}
-function printBody(type,rec,i){
+function printBody(type,rec,i,options={}){
+ if(window.AerovexMargPrintV128?.render){
+  const data=window.axSAPLogoFix?.current?.()||localStorage.getItem('aerovex-logo-data')||'';
+  const html=window.AerovexMargPrintV128.render(type,rec,company(),{index:i,logo:data,...options});
+  if(html)return html;
+ }
  const x=rec,v=company(),doc=identifier(x,type,i),hideCommercial=type==='deliveryChallan'||type==='salesOrder';
  const seller='<div class="axSAPCompany">'+logo()+'<div>'+(hasLogo()?'':'<h1>AEROVEX FILTRATION</h1>')+'<small>Smart Filtration Solutions</small><div>GSTIN: '+esc(get(v,'gstin','companyGstin')||'24BPCPB7271L1ZW')+'</div>'+(get(v,'msmeNo','udyam')?'<div>MSME: '+esc(get(v,'msmeNo','udyam'))+'</div>':'')+(get(v,'phone','email')?'<div>'+esc([get(v,'phone','mobile'),get(v,'email','companyEmail')].filter(Boolean).join(' · '))+'</div>':'')+'</div></div>';
  const billAddress=get(x,'billToAddress','billingAddress','address');
@@ -94,7 +99,7 @@ function preview(type,index){
  active={type,index};
  const markup=printBody(type,entry,index);
  const workflows=type==='deliveryChallan'?'<button type="button" id="axSAPFromChallan">Create Bill / Tax Invoice</button>':type==='salesOrder'?'<button type="button" id="axSAPFromSOChallan">Create Delivery Challan</button> <button type="button" id="axSAPFromSOInvoice">Create Tax Invoice</button>':'';
- show(docLabel(type)+' — SAP Preview','<div class="axSAPDocActions"><button type="button" id="axSAPPrintButton" class="primary">Print / Save PDF</button> '+workflows+' <button type="button" id="axSAPBackButton">Close Preview</button></div><div class="axSAPDocViewport">'+markup+'</div>');
+ show(docLabel(type)+' — A4 Preview','<div class="axSAPDocActions"><button type="button" id="axSAPPrintButton" class="primary">Print / Save PDF</button> '+workflows+' <button type="button" id="axSAPBackButton">Close Preview</button></div><div class="axSAPDocViewport">'+markup+'</div>');
  window.axSAPLogoFix?.apply?.(document.querySelector('.axSAPDocViewport'));
  const invoiceAction=document.getElementById('axSAPFromChallan');
  if(invoiceAction)invoiceAction.onclick=()=>{if(typeof window.axBillFromChallan==='function')window.axBillFromChallan(index)};
@@ -110,7 +115,8 @@ function printCopies(type,record,index){
  // Paper copies are generated on demand only; no extra invoice or stock records.
  const copies=type==='invoice'?['ORIGINAL','DUPLICATE','TRIPLICATE']:
   type==='deliveryChallan'?['ORIGINAL','DUPLICATE']:null;
- if(!copies)return printBody(type,record,index);
+ if(!copies)return printBody(type,record,index,{print:true});
+ if(window.AerovexMargPrintV128?.render)return copies.map((label,i)=>'<section class="axSAPPrintCopy" data-copy-index="'+(i+1)+'">'+printBody(type,record,index,{print:true,copy:label})+'</section>').join('');
  return copies.map((label,i)=>'<section class="axSAPPrintCopy" data-copy-index="'+(i+1)+'">'+
   printBody(type,record,index).replace('<header class="axSAPDocumentHead">',
     '<div class="axSAPCopyMark">'+esc(label)+'</div><header class="axSAPDocumentHead">')+
@@ -199,6 +205,7 @@ const oldDocPreview=window.axDocPreview;
 window.axDocPreview=function(t,i){
  if(t==='Quotation')return preview('quotation',i);
  if(t==='Purchase Order')return preview('purchaseOrder',i);
+ if(t==='Purchase'&&window.AerovexMargPrintV128?.render)return preview('purchaseBill',i);
  if(t==='Sales Invoice')return preview('invoice',i);
  if(t==='Sales Order / PO')return preview('salesOrder',i);
  if(t==='Delivery Challan')return preview('deliveryChallan',i);
@@ -210,6 +217,7 @@ window.axPrintRecord=function(key,i){
  if(key==='quotations')return preview('quotation',i);
  if(key==='invoices')return preview('invoice',i);
  if(key==='purchaseOrders')return preview('purchaseOrder',i);
+ if(key==='purchases'&&window.AerovexMargPrintV128?.render)return preview('purchaseBill',i);
  if(key==='salesOrders')return preview('salesOrder',i);
  if(key==='challans')return preview('deliveryChallan',i);
  return typeof oldPrintRecord==='function'?oldPrintRecord.apply(this,arguments):undefined;
