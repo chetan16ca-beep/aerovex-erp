@@ -14,17 +14,20 @@ const date=x=>{
  if(/^\d{4}-\d{2}-\d{2}(?:$|T| )/.test(raw))return raw.slice(0,10);
  const m=raw.match(/^(\d{2})[/-](\d{2})[/-](\d{4})$/);return m?m[3]+'-'+m[2]+'-'+m[1]:'';
 };
-const ref=(x,k)=>S(k==='purchases'?x?.supplierBillNo||x?.supplierInvoiceNo||x?.billNo||x?.invoiceNo||x?.documentNo||x?.no||x?.ref:x?.documentNo||x?.invoiceNo||x?.challanNo||x?.quotationNo||x?.receiptNo||x?.paymentNo||x?.voucherNo||x?.no||x?.ref||x?.id);
+const ref=(x,k)=>S(
+ ['receipts','payments','expenses'].includes(k)?x?.no||x?.receiptNo||x?.paymentNo||x?.voucherNo||x?.documentNo||x?.id||x?.ref:
+ k==='purchases'?x?.documentNo||x?.invoiceNo||x?.no||x?.supplierBillNo||x?.supplierInvoiceNo||x?.supplierInvoice||x?.billNo||x?.ref:
+ x?.documentNo||x?.invoiceNo||x?.challanNo||x?.quotationNo||x?.no||x?.ref||x?.id);
 const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 const money=n=>n==null?'—':'₹'+Number(n).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
 const qtyFmt=n=>n==null?'—':Number(n).toLocaleString('en-IN',{maximumFractionDigits:3});
 const categories=[
  ['Sales',[['Quotation','Quotation'],['Sales Order / PO','Sales Order / PO'],['Delivery Challan','Delivery Challan'],['Sales Invoice','Sales Invoice'],['Sales Billing Flow','Sales Billing Flow'],['Quotation Follow-up','Quotation Follow-up']]],
  ['Purchase',[['Purchase Order','Purchase Order'],['Purchase Bill','Purchase'],['Purchase Bill Photo','Purchase Bill Photo'],['Purchase Management','Purchase Management'],['Supplier Master','Supplier Master']]],
- ['Stock',[['Trading Stock Movement','@movement'],['Store / SRL','Store / SRL'],['Product Master','Product Master'],['Pending Orders','@pending'],['Dispatch Tracking','Dispatch Tracking']]],
- ['Accounts',[['Receipt','Receipt'],['Payment','Payment'],['Party Ledger','Party Ledger'],['Payment & Outstanding','Payment & Outstanding'],['Cash / Bank','Cash / Bank'],['Expenses','Expenses'],['Bank Reconciliation','@bank']]],
+ ['Stock',[['Stock Ledger','Stock Ledger'],['Trading Stock Movement','@movement'],['Store / SRL','Store / SRL'],['Product Master','Product Master'],['Pending Orders','@pending'],['Dispatch Tracking','Dispatch Tracking']]],
+ ['Accounts',[['Automatic Journal','Automatic Journal'],['Trial Balance','Trial Balance'],['Receipt','Receipt'],['Payment','Payment'],['Party Ledger','Party Ledger'],['Payment & Outstanding','Payment & Outstanding'],['Cash / Bank','Cash / Bank'],['Expenses','Expenses'],['Bank Reconciliation','@bank']]],
  ['GST / Reports',[['GST & CA Accounting','GST & CA Accounting'],['Finance Dashboard','Finance Dashboard'],['Day Book','@daybook'],['Voucher Register','Voucher Register'],['Rate & Margin History','Rate & Margin History'],['Print / PDF Center','Print / PDF Center'],['Sales Analytics','Sales Analytics']]],
- ['Masters / Settings',[['Party Master','Party Master'],['Supplier Master','Supplier Master'],['Product Master','Product Master'],['Security & Backup','Security & Backup'],['Commission & Profit','Commission & Profit']]]
+ ['Masters / Settings',[['Opening Balance Setup','Opening Balance Setup'],['Party Master','Party Master'],['Supplier Master','Supplier Master'],['Product Master','Product Master'],['Security & Backup','Security & Backup'],['Commission & Profit','Commission & Profit']]]
 ];
 const defs={invoices:'Sales Invoice',purchases:'Purchase Bill',receipts:'Receipt',payments:'Payment',expenses:'Expense',challans:'Delivery Challan',salesOrders:'Sales Order',quotations:'Quotation',purchaseOrders:'Purchase Order'};
 function unique(d,k){
@@ -38,6 +41,11 @@ function unique(d,k){
  }
  for(const a of groups.values()){
   if(a.length===1)rows.push(a[0]);else warnings.push(defs[k]+': duplicate '+ref(a[0].row,k)+' (excluded)');
+ }
+ if(k==='purchases'){
+  const vendorBills=new Map();
+  for(const r of rows){const no=S(r.row.supplierInvoice||r.row.supplierBillNo||r.row.supplierInvoiceNo);if(!no||!party(r.row))continue;const id=norm(party(r.row))+'|'+norm(no);if(!vendorBills.has(id))vendorBills.set(id,[]);vendorBills.get(id).push(r)}
+  for(const group of vendorBills.values())if(group.length>1){warnings.push('Purchase Bill: duplicate supplier invoice '+S(group[0].row.supplierInvoice||group[0].row.supplierBillNo||group[0].row.supplierInvoiceNo)+' (excluded)');for(const r of group)rows.splice(rows.indexOf(r),1)}
  }
  return {rows,warnings};
 }
@@ -68,7 +76,7 @@ function dayBook(d,day=''){
  return {rows,totals,warnings:[...new Set(warnings)]};
 }
 function movement(d){
- const warnings=[],items=new Map(),docs={};
+ const warnings=[],items=new Map(),events=[],docs={};
  for(const k of ['purchases','challans','invoices']){docs[k]=unique(d,k);warnings.push(...docs[k].warnings)}
  function add(x,k,column){
   if(!Array.isArray(x.items)||!x.items.length){warnings.push(defs[k]+' '+ref(x,k)+': no item quantity recorded');return}
@@ -77,7 +85,7 @@ function movement(d){
    if(!desc||!unit||q===null||q<=0){warnings.push(defs[k]+' '+ref(x,k)+': incomplete item specification / quantity');continue}
    const moc=S(l.moc),micron=S(l.micron),size=S(l.size),hsn=S(l.hsn),key=[desc,moc,micron,size,hsn,unit].map(norm).join('|');
    const e=items.get(key)||{description:desc,moc,micron,size,hsn,unit,inward:0,challanOut:0,directBilled:0};
-   e[column]=round(e[column]+q);items.set(key,e);
+   e[column]=round(e[column]+q);items.set(key,e);events.push({key,description:desc,moc,micron,size,hsn,unit,date:date(x),ref:ref(x,k),party:party(x),kind:column,qty:q});if(!date(x))warnings.push(defs[k]+' '+ref(x,k)+': movement date not recorded');
   }
  }
  for(const {row:x} of docs.purchases.rows)add(x,'purchases','inward');
@@ -102,7 +110,7 @@ function movement(d){
   // A direct invoice is billing evidence, not proof of physical dispatch.
   add(x,'invoices','directBilled');
  }
- return {rows:[...items.values()].map(x=>({...x,netBooked:round(x.inward-x.challanOut-x.directBilled)})).sort((a,b)=>a.description.localeCompare(b.description)),warnings:[...new Set(warnings)]};
+ return {rows:[...items.values()].map(x=>({...x,netBooked:round(x.inward-x.challanOut-x.directBilled)})).sort((a,b)=>a.description.localeCompare(b.description)),events:events.sort((a,b)=>a.date.localeCompare(b.date)||a.ref.localeCompare(b.ref)),warnings:[...new Set(warnings)]};
 }
 function overview(d,day=today(),smart=root.AerovexSmartSales){
  const m=day.slice(0,7),sales=unique(d,'invoices'),purchases=unique(d,'purchases');
