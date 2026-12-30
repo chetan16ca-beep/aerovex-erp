@@ -73,18 +73,18 @@ const coverage=[
  ['Backup and security','Available','Existing authenticated ERP, backup and recovery tools.','Security & Backup'],
  ['Direct bank/payment integration','Setup needed','Bank API/merchant authorization, reconciliation rules and tested secure access.',''],
  ['E-invoice & E-way bill','Setup needed','GST portal/IRP access, applicability and verified account registration.',''],
- ['Multiple godowns / warehouse transfers','Future','Separate location master, opening quantities and transfer journal required.',''],
+ ['Multiple godowns / warehouse transfers','Review','Verified split opening, confirmed transfers and batch/expiry review; unknown external movements are held.','Warehouse & Transfers'],
  ['Multi-company shared login','Future','Requires company ownership, account authorization and isolated data access.',''],
- ['Manufacturing BOM / conversion','Future','Verified material recipes, issue/receipt, wastage and WIP cost rules; CFM stays separate.',''],
- ['Approval and employee roles','Future','Owner-approved roles and enforced server authorization, not just UI PIN.',''],
- ['Discount / promotional schemes','Future','Verified customer and product price limits, offers/discount rules and free quantities.',''],
- ['Consignment / replacement / claims','Future','Physical movement and commercial credit policies required before stock or ledger posting.',''],
- ['Batch expiry / retail POS','Future','Batch/expiry fields and scan-to-bill validation; healthcare/retail-specific rules need separate scope.',''],
- ['ERP-to-ERP / online orders','Setup needed','Authorized external ERP / customer portal; no public private-stock sharing.',''],
- ['Automated collection and sales reminders','Setup needed','Authorized recipient/WhatsApp/SMS/email channel and sending rules.',''],
- ['Advanced inventory valuation / budget','Future','Verified stock valuation, capital and budget assumptions before financial totals.','']
+ ['Manufacturing BOM / conversion','Review','Confirmed recipe and material demand planning; actual conversion/production posting remains native.','BOM & Material Planning'],
+ ['Approval and employee roles','Review','Exception review and local review drafts; backend multi-user role enforcement not yet configured.','Approval & Exception Desk'],
+ ['Discount / promotional schemes','Review','Verified party/product rate floor and discount limit; no automatic free-goods promotional scheme.','Pricing & Budget Control'],
+ ['Consignment / replacement / claims','Review','Exact source-linked local drafts; actual physical stock and claim settlement remain separate.','Consignment & Claims'],
+ ['Batch expiry / retail POS','Review','Warehouse batch/expiry review and exact internal barcode to native billing draft; pharmacy/retail-specific POS not connected.','Quick Barcode Billing'],
+ ['ERP-to-ERP / online orders','Review','Validated order exchange CSV and editable native draft; no live counterpart integration.','Order Exchange'],
+ ['Automated collection and sales reminders','Review','Create copy-ready payment reminder from reconciled records; no auto-send, channel authorization required.','Collection Reminder'],
+ ['Advanced inventory valuation / budget','Review','Monthly budget vs booked actuals with confirmed settings; true valuation/capital needs verified data.','Pricing & Budget Control']
 ];
-root.AerovexAdvancedCenter={version:126,barcode,svgBarcode,catalog,exactLookup,analytics,coverage:coverage.map(x=>x.slice())};
+root.AerovexAdvancedCenter={version:127,barcode,svgBarcode,catalog,exactLookup,analytics,coverage:coverage.map(x=>x.slice())};
 if(typeof document==='undefined'||typeof db==='undefined'||typeof show!=='function')return;
 const $=id=>document.getElementById(id);
 const table=(h,rows)=>'<div class="axABScroll"><table><thead><tr>'+h.map(x=>'<th>'+E(x)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map(x=>'<td>'+E(x)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
