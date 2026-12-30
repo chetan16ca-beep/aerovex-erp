@@ -21,4 +21,4 @@ jobs:
         with:
           node-version: '22'
       - name: Run read-only regression checks
-        run: node --test tests/erp-safety.test.mjs tests/smart-sales.test.mjs tests/business-desk.test.mjs tests/auto-books.test.mjs tests/final-accounts.test.mjs
+        run: node --test tests/erp-safety.test.mjs tests/smart-sales.test.mjs tests/business-desk.test.mjs tests/auto-books.test.mjs tests/final-accounts.test.mjs tests/credit-control.test.mjs tests/reorder.test.mjs tests/purchase-import.test.mjs tests/returns.test.mjs tests/gst-audit.test.mjs tests/advanced-center.test.mjs
