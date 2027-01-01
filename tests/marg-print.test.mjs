@@ -10,3 +10,29 @@ test('IGST split only with verified saved amount',()=>{const d=x();d.taxType='IG
 test('safe escaping, missing address and no rate guess',()=>{const d=x();d.party='<img onerror=alert(1)>';d.items[0].description='<script>alert(1)</script>';delete d.items[0].rate;delete d.items[0].taxable;const h=a.render('invoice',d);assert.ok(h.includes('&lt;script&gt;'));assert.ok(!h.includes('<script>alert'));assert.ok(h.includes('Not recorded'));assert.ok(h.includes('PREVIEW'));assert.equal(a.words(100000.25),'Rupees One Lakh and Twenty Five Paise Only')});
 test('mixed units not added, logo only valid image data',()=>{const d=x();d.items[1].unit='MTR';const h=a.render('invoice',d,{}, {logo:'javascript:alert(1)'});assert.ok(h.includes('Mixed / review'));assert.ok(!h.includes('javascript:alert'));});
 test('internal purchase bill keeps supplier bill number and never shows Aerovex payment bank',()=>{let d=x();d.supplierInvoice='SUP-39';const h=a.render('purchaseBill',d,{bankName:'OWN-BANK',accountNo:'OWN-ACCOUNT'},{print:true});assert.ok(h.includes('PURCHASE BILL')&&h.includes('SUP-39')&&h.includes('INTERNAL RECORD')&&h.includes('Internal ERP purchase record'));assert.ok(!h.includes('OWN-BANK')&&!h.includes('OWN-ACCOUNT'));});
+test('legacy 0010/0020 item positions and prominent full AFX code restored across sales documents',()=>{
+ const rec=x();rec.items[0].productCode='AFX-6000-SFP-19X43';rec.items[0].itemNo='6000';
+ rec.items[1].description='Cellulose paper pad';
+ for(const t of ['invoice','salesOrder','deliveryChallan','quotation','purchaseOrder']){
+  const h=a.render(t,rec,{}, {print:true});
+  assert.ok(h.includes('>0010<')&&h.includes('>0020<'));
+  assert.ok(h.includes('AFX-6000-SFP-19X43')&&h.includes('CUSTOM ITEM')&&h.includes('Cellulose paper pad')&&h.includes('axM128LineSpec'));
+  if(t==='salesOrder'||t==='deliveryChallan')assert.ok(!h.includes('5,675.00')&&!h.includes('Rate (₹)'));
+ }
+});
+test('aliases resolve to master code, recorded full codes take precedence; unknown custom codes are not fabricated',()=>{
+ const rec=x();globalThis.axAFXCodeMaster={resolve(l){return l.description==='Filter cloth'?{code:'AFX-6000-SFP-19X43'}:null}};
+ try {
+  rec.items[0].productCode='AFX-SFP-19X43';assert.ok(a.render('invoice',rec).includes('AFX-6000-SFP-19X43'));
+  rec.items[0].productCode='AFX-9999-OLD';const h=a.render('invoice',rec);assert.ok(h.includes('AFX-9999-OLD')&&!h.includes('AFX-6000-SFP-19X43'));
+  rec.items[1].productCode='CUSTOM-ABC';assert.ok(a.render('invoice',rec).includes('CUSTOM-ABC'));
+ }finally{delete globalThis.axAFXCodeMaster}
+});
+test('customer-facing cloth code printed without internal source cloth identifiers and no invented code',()=>{
+ const rec=x();rec.items[0].customerClothCode='AFX-CL-0001';rec.items[0].cloth='PRIVATE-CLOTH-GRADE';
+ for(const t of ['quotation','salesOrder','deliveryChallan','invoice']){
+  const h=a.render(t,rec,{}, {print:true});
+  assert.ok(h.includes('CLOTH CODE:')&&h.includes('AFX-CL-0001')&&!h.includes('PRIVATE-CLOTH-GRADE'));
+  assert.equal((h.match(/CLOTH CODE:/g)||[]).length,1);
+ }
+});

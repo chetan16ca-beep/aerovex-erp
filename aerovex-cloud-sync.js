@@ -940,6 +940,52 @@ async function tick(){
   status('Offline / waiting to reconnect: '+e.message);
  }finally{busy=false}
 }
+/* V129: commit only the owner-confirmed, newly derived sales conversion.
+ * CAS protects source quantities, numbers, vouchers and multi-device edits as
+ * a single append operation. No Cloud write if device or preview is stale. */
+window.axCommitSalesFlowV129=async function(request,preview){
+ const api=window.AerovexSalesFlowV129;
+ if(busy||!online||paused||!session||!stamp||!api||isLocked())return {ok:false,message:'Not saved. Connect/verify Cloud Sync and wait for current sync to finish.'};
+ busy=true;
+ let submitted=false, committed=false, made=[];
+ try{
+  if(window.axERPStorageBridge)await window.axERPStorageBridge.flush();
+  const localBefore=stable(local());
+  const c=await cloud();
+  if(!c||c.updated_at!==stamp||stable(c.payload)!==localBefore||localBefore!==baseline)
+    return {ok:false,message:'Not saved. Cloud/device changed or has unsynced entries. Close form, sync, then reopen workflow.'};
+  const fresh=api.build(c.payload,request,window.axHSNApplyLines);
+  made=fresh.made;
+  if(stable(made)!==stable(preview.made)||stable(fresh.tax)!==stable(preview.tax))
+    return {ok:false,message:'Not saved. Quantities, tax or document numbers changed. Preview again.'};
+  const find=(payload,m)=>{const hits=(payload?.[m.key]||[]).filter(x=>api.no(x)===m.no);return hits.length===1?hits[0]:null};
+  if(made.some(m=>stable(find(fresh.payload,m))!==stable(find(preview.payload,m))))
+    return {ok:false,message:'Not saved. Customer or source details changed. Preview again.'};
+  // No other record may be modified, deleted or added by this transaction.
+  for(const k of new Set([...Object.keys(c.payload),...Object.keys(fresh.payload)])){
+   const a=c.payload[k],b=fresh.payload[k];
+   if(['challans','invoices','vouchers'].includes(k)){
+    const old=Array.isArray(a)?a:[];
+    const count=k==='vouchers'?made.filter(m=>m.key==='invoices').length:made.filter(m=>m.key===k).length;
+    if(!Array.isArray(b)||b.length!==old.length+count||old.some((x,i)=>stable(x)!==stable(b[i])))throw Error('Append-only verification failed');
+   }else if(stable(a)!==stable(b))throw Error('Unexpected change outside sales flow');
+  }
+  if(stable(local())!==localBefore)return {ok:false,message:'Not saved. Device changed during review. Sync and reopen.'};
+  const where='/rest/v1/erp_snapshots?user_id=eq.'+encodeURIComponent(session.user.id)+'&updated_at=eq.'+encodeURIComponent(c.updated_at)+'&select=updated_at';
+  submitted=true;
+  const updated=await send(where,'PATCH',{payload:fresh.payload,updated_at:new Date().toISOString()},{Prefer:'return=representation'});
+  if(!Array.isArray(updated)||updated.length!==1){submitted=false;return {ok:false,message:'Not saved. Another device won the update. Sync and reopen.'}}
+  committed=true;
+  const verify=await cloud();
+  const confirms=verify&&made.every(m=>stable(find(verify.payload,m))===stable(find(fresh.payload,m)));
+  const vouchersOK=made.filter(m=>m.key==='invoices').every(m=>{const v=(verify?.payload?.vouchers||[]).filter(x=>x.type==='Sales'&&x.no===m.no);const expected=(fresh.payload.vouchers||[]).find(x=>x.type==='Sales'&&x.no===m.no);return v.length===1&&stable(v[0])===stable(expected)});
+  if(!confirms||!vouchersOK)throw Error('Cloud readback did not confirm the document and voucher');
+  if(stable(local())!==localBefore)return {ok:false,made,message:'CLOUD SAVED & VERIFIED: '+made.map(m=>m.no).join(' + ')+'. Device changed; close form and sync before any repeat.'};
+  await setCurrent(verify.payload);await markSynced(verify.payload,verify.updated_at);status('✓ Sales conversion saved and verified on Cloud + device.');
+  return {ok:true,made,message:'CLOUD SAVED & VERIFIED: '+made.map(m=>m.no).join(' + ')};
+ }catch(e){const docs=made.map(m=>m.no).join(' + ');return {ok:false,made,message:(committed?'Cloud accepted '+docs+' but verification/device refresh failed. Do NOT repeat. ':submitted?'Send outcome uncertain for '+docs+'. Do NOT repeat. ':'Not saved. ')+e.message+' Check Cloud Sync and document register.'}}
+ finally{busy=false}
+};
 function start(){
  clearInterval(timer);timer=setInterval(tick,INTERVAL);
 }

@@ -19,7 +19,7 @@ const items=Array.isArray(old.items)&&old.items.length?old.items:[old];
 items.forEach(item=>{
 axAddQuoteLine();
 const line=root.lastElementChild;
-['description','moc','micron','size','hsn','qty','unit','rate','discount'].forEach(k=>{
+['description','moc','customerClothCode','micron','size','hsn','qty','unit','rate','discount'].forEach(k=>{
 const el=line.querySelector('[data-field="'+k+'"]');
 if(el&&item[k]!=null)el.value=item[k];
 });
