@@ -70,7 +70,9 @@ function itemTable(x,t){
   const discount=num(q.discount);
   const cloth=get(q,'customerClothCode');
   const clothBlock=cloth?'<span class="axM128Cloth"><b>CLOTH CODE:</b> '+E(cloth)+'</span>':'';
-  const name='<b class="axM128Code">'+E(heading)+'</b>'+clothBlock+'<div class="axM128LineSpec">'+E(desc)+(spec?'<br>'+E(spec):'')+(!private0&&discount!==null&&discount>0?'<br>Discount: '+E(discount)+'%':'')+'</div>';
+  const batch=get(q,'batchNo','batchNumber','batch','lotNo','lotNumber','lot');
+  const batchBlock=(batch||t==='invoice'||t==='deliveryChallan')?'<span class="axM128Cloth axM130Batch"><b>BATCH/LOT:</b> '+E(batch||'Not recorded')+'</span>':'';
+  const name='<b class="axM128Code">'+E(heading)+'</b>'+clothBlock+batchBlock+'<div class="axM128LineSpec">'+E(desc)+(spec?'<br>'+E(spec):'')+(!private0&&discount!==null&&discount>0?'<br>Discount: '+E(discount)+'%':'')+'</div>';
   const rawRate=q.gstRate??q.gstPercent;
   return [E(String((i+1)*10).padStart(4,'0')),name,E(get(q,'hsn')||get(x,'hsn')||'Not recorded'),E(q.qty??'Not recorded'),E(get(q,'unit')||get(x,'unit')||'Not recorded'),...(!private0?[E(money(q.rate)),E(num(rawRate)===null?'Not recorded':num(rawRate)+'%'),E(money(q.taxable??q.amount))]:[])]
  });

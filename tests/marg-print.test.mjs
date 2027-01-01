@@ -36,3 +36,7 @@ test('customer-facing cloth code printed without internal source cloth identifie
   assert.equal((h.match(/CLOTH CODE:/g)||[]).length,1);
  }
 });
+test('print material and batch fields separately; no supplier reference; missing batch explicit',()=>{
+ const d=x();d.items[0].customerClothCode='AFX-FM-PPMF-005-AB12CD34';d.items[0].batchNo='LOT-002';d.items[0].gradeRef='PRIVATE-XYZ';
+ const h=a.render('invoice',d,{}, {print:true});assert.match(h,/AFX-FM-PPMF-005-AB12CD34/);assert.match(h,/BATCH\/LOT:<\/b> LOT-002/);assert.match(h,/BATCH\/LOT:<\/b> Not recorded/);assert.ok(!h.includes('PRIVATE-XYZ'));
+});

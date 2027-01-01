@@ -1,4 +1,4 @@
-/* Aerovex Filtration — 29 AFX product codes. Source: user-approved CFM
+/* Aerovex Filtration — AFX product codes. Source: user-approved CFM
  * category-wise numbered master; only company prefix changed EFPPL => AFX.
  * No changes to historical documents, tax, prices, stock or supplier data.
  */
@@ -33,8 +33,15 @@ const rows=[
 [5001,'ANFD','AFX-ANFD-FC','ANFD Filter Cloth'],
 [6000,'Sparkler Filter Cloth Pad','AFX-SFP-19X43','Sparkler Filter Cloth Pad 19" x 43"'],
 [6001,'Sparkler Filter Cloth Pad','AFX-SFP-15X43','Sparkler Filter Cloth Pad 15" x 43"'],
-[6002,'Sparkler Filter Cloth Pad','AFX-SFP-25X55','Sparkler Filter Cloth Pad 25" x 55"']
-].map(([itemNo,category,legacyCode,name])=>{const code='AFX-'+String(itemNo)+'-'+legacyCode.replace(/^AFX-/,'');return Object.freeze({itemNo:String(itemNo),itemCode:String(itemNo),category,code,shortCode:'AFX-'+String(itemNo),technicalCode:legacyCode,legacyCode,name,description:name,productCode:code,productName:name,source:'CFM exact category-wise numbering with AFX prefix'});});
+[6002,'Sparkler Filter Cloth Pad','AFX-SFP-25X55','Sparkler Filter Cloth Pad 25" x 55"'],
+[6003,'Cellulose Filter Pad','AFX-CELL-PAD','Cellulose Filter Paper Pad'],
+[7000,'Filter Cartridge','AFX-CRT-PPPL','PP Pleated Filter Cartridge'],
+[7001,'Filter Cartridge','AFX-CRT-PTFE-HB','PTFE Hydrophobic Filter Cartridge'],
+[7002,'Filter Cartridge','AFX-CRT-PTFE-HL','PTFE Hydrophilic Filter Cartridge'],
+[7003,'Filter Cartridge','AFX-CRT-SSS','SS Sintered Filter Cartridge'],
+[7004,'Filter Cartridge','AFX-CRT-PPW','PP Wound Filter Cartridge'],
+[7005,'Filter Cartridge','AFX-CRT-PPS','PP Spun Filter Cartridge']
+].map(([itemNo,category,legacyCode,name])=>{const code='AFX-'+String(itemNo)+'-'+legacyCode.replace(/^AFX-/,'');return Object.freeze({itemNo:String(itemNo),itemCode:String(itemNo),category,code,shortCode:'AFX-'+String(itemNo),technicalCode:legacyCode,legacyCode,name,description:name,productCode:code,productName:name,source:itemNo>=6003?'Aerovex traceability category extension':'CFM exact category-wise numbering with AFX prefix'});});
 const norm=v=>String(v??'').toUpperCase().trim().replace(/[×]/g,'X').replace(/["'″]/g,'').replace(/[^A-Z0-9]+/g,' ');
 const compact=v=>norm(v).replace(/\s+/g,'');
 const html=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -78,6 +85,12 @@ function resolve(value){
  if(/\bFILTER\b.*\bPRESS\b|\bFPC\b/.test(all)){
   const sz=lookupSize(['26X30','38X42','52X54','62X64']);
   if(sz)return byTechnical.get('AFX-FPC-'+sz)||null;
+ }
+ if(/\bCELLULOSE\b/.test(all)&&/\bPAD\b|\bPAPER\b/.test(all))return byTechnical.get('AFX-CELL-PAD');
+ if(/\bCARTRIDGE\b|\bCRT\b/.test(all)){
+  if(/\bPTFE\b/.test(all)){if(/HYDROPHOBIC/.test(all)&&!/HYDROPHILIC/.test(all))return byTechnical.get('AFX-CRT-PTFE-HB');if(/HYDROPHILIC/.test(all)&&!/HYDROPHOBIC/.test(all))return byTechnical.get('AFX-CRT-PTFE-HL');return null}
+  if(/\bPP\b|POLYPROPYLENE/.test(all)){if(/PLEATED/.test(all))return byTechnical.get('AFX-CRT-PPPL');if(/WOUND/.test(all))return byTechnical.get('AFX-CRT-PPW');if(/SPUN|MELT BLOWN/.test(all))return byTechnical.get('AFX-CRT-PPS')}
+  if(/SINTERED/.test(all)&&/\bSS\b|STAINLESS|316L/.test(all))return byTechnical.get('AFX-CRT-SSS');
  }
  if(/\bSPARKLER\b|\bSFP\b/.test(all)){
   const sz=lookupSize(['19X43','15X43','25X55']);
@@ -186,7 +199,7 @@ function bindSimple(form){
  const wrapper=document.createElement('label');
  wrapper.textContent='PRODUCT HEADING — AFX Product Code (description entered separately)';
  const select=document.createElement('select');select.style.cssText='display:block;width:100%;padding:12px';
- select.innerHTML='<option value="">Select 29-item product code</option>'+rows.map(x=>'<option value="'+html(x.code)+'">'+html(x.code)+'</option>').join('');
+ select.innerHTML='<option value="">Select AFX product code</option>'+rows.map(x=>'<option value="'+html(x.code)+'">'+html(x.code)+'</option>').join('');
  const code=document.createElement('input');code.type='hidden';code.name='productCode';
  const num=document.createElement('input');num.type='hidden';num.name='itemNo';
  select.onchange=()=>{const x=byCode.get(select.value);code.value=x?.code||'';num.value=x?.itemNo||'';if(x)input.setAttribute('placeholder','Write Description / Specifications separately for '+x.name);};
@@ -202,15 +215,15 @@ function renderMaster(){
  const extras=(Array.isArray(db.products)?db.products:[]).filter(x=>{const code=String(x.code||x.productCode||'').toUpperCase();return !byCode.has(code)&&!byTechnical.has(code)&&!byShort.has(code)&&!byEFPPL.has(code)});
  const content='<section style="font:13px Arial;max-width:100%;overflow:auto">'+
  '<h3>AEROVEX FILTRATION — AFX Product Code Master</h3>'+
- '<p>29 approved products • Main heading: AFX-ItemNo-TechnicalCode (no separate number before the code) • CFM sequence with EFPPL replaced by AFX. Custom specifications stay in Description; rates, GST and past invoices remain unchanged.</p>'+
+ '<p>36 product families (including cartridge and cellulose pad) • Main heading: AFX-ItemNo-TechnicalCode (no separate number before the code) • CFM sequence with EFPPL replaced by AFX. Custom specifications stay in Description; rates, GST and past invoices remain unchanged.</p>'+
  '<input id="axAFXMasterSearch" placeholder="Search AFX code / product description" style="width:100%;padding:12px;margin-bottom:10px">'+
  '<table style="width:100%;border-collapse:collapse;min-width:540px;font-size:12px"><thead><tr>'+
  ['AFX Product Code','Category','Product Description'].map(v=>'<th style="padding:9px;text-align:left;border:1px solid #ccd">'+v+'</th>').join('')+'</tr></thead><tbody>'+
  rows.map(x=>'<tr class="axAFXMasterRow" data-search="'+html(norm(x.itemNo+' '+x.category+' '+x.code+' '+x.name))+'">'+
  [x.code,x.category,x.name].map(v=>'<td style="padding:8px;border:1px solid #dde">'+html(v)+'</td>').join('')+'</tr>').join('')+
  '</tbody></table><p>Existing custom products: '+extras.length+' (preserved; no deletion).</p>'+
- '<p><button id="axAFXCustomProduct">Add Custom Product</button></p></section>';
- show('AFX Product Code Master — 29 Items',content);
+ '<p><button id="axAFXCustomProduct">Add Custom Product</button> <button onclick="openModule(\'Cloth Grade / Batch Master\')">Cloth Grade / Batch Master</button></p></section>';
+ show('AFX Product Code Master — 36 Items',content);
  document.getElementById('axAFXMasterSearch').oninput=function(){
   const q=norm(this.value);
   document.querySelectorAll('.axAFXMasterRow').forEach(el=>el.hidden=!el.dataset.search.includes(q));

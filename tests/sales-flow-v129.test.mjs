@@ -45,3 +45,12 @@ test('browser entry points route order, challan and dashboard to the safe workfl
 test('customer cloth code survives sales order, partial challan and invoice without inventing',()=>{
  const d=structuredClone(base);d.salesOrders[0].items[0].customerClothCode='AFX-CL-0001';const c=a.build(d,req('dispatch'),tax).payload;assert.equal(c.challans[0].items[0].customerClothCode,'AFX-CL-0001');const i=a.build(c,req('bill','AFX/DC/001'),tax).payload;assert.equal(i.invoices[0].items[0].customerClothCode,'AFX-CL-0001');c.challans[0].items[0].customerClothCode='AFX-CL-0002';assert.equal(a.register(c)[0].status,'REVIEW');
 });
+test('actual dispatch batch is preserved on invoice; source remains unchanged and mismatch blocked',()=>{
+ const d=structuredClone(base);const c=a.build(d,{...req('dispatch'),batches:{0:'LOT-A01'}},tax).payload;
+ assert.equal(c.challans[0].items[0].batchNo,'LOT-A01');assert.equal(d.salesOrders[0].items[0].batchNo,undefined);
+ const i=a.build(c,req('bill','AFX/DC/001'),tax).payload;assert.equal(i.invoices[0].items[0].batchNo,'LOT-A01');
+ assert.throws(()=>a.build(c,{...req('bill','AFX/DC/001'),batches:{0:'WRONG'}},tax),/Batch/);
+ i.invoices[0].items[0].batchNo='WRONG';assert.equal(a.register(i)[0].status,'REVIEW');
+ const c2=a.build(c,{...req('dispatch','AFX/SO/001',{0:6}),batches:{0:'LOT-B02'}},tax).payload;
+ assert.equal(c2.challans[1].items[0].batchNo,'LOT-B02');assert.equal(a.register(c2)[0].rows[0].pending,0);
+});
