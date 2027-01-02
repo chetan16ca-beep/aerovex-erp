@@ -13,6 +13,38 @@ style.textContent='#axAuthGate{position:fixed;inset:0;z-index:2147483646;backgro
 document.head.appendChild(style);
 document.documentElement.style.visibility='hidden';
 let session=null;
+// Recovery tokens are used only in this closure, never persisted or passed to ERP modules.
+const recoveryHash=new URLSearchParams(location.hash.slice(1));
+const recoveryAttempt=recoveryHash.get('type')==='recovery'||recoveryHash.has('error_description')||recoveryHash.has('error_code');
+let recoveryAccess=recoveryHash.get('type')==='recovery'?recoveryHash.get('access_token'):null;
+if(recoveryAttempt){history.replaceState(null,'',location.pathname+location.search);recoveryHash.delete('access_token');recoveryHash.delete('refresh_token');}
+const RESET_REDIRECT='https://chetan16ca-beep.github.io/aerovex-erp/';
+async function sendRecovery(){
+ await request('recover?redirect_to='+encodeURIComponent(RESET_REDIRECT),{email:OWNER});
+}
+async function recoveryForm(){
+ if(!recoveryAccess||!await valid(recoveryAccess)){recoveryAccess=null;gate();document.getElementById('axAuthStatus').textContent='Recovery link invalid or expired. Use Forgot Password to request a new one.';return}
+ document.body.classList.add('axAuthLocked');
+ const el=document.createElement('div');el.id='axAuthGate';
+ el.innerHTML='<div class="axCard"><h2>AEROVEX FILTRATION</h2><strong>Reset Admin Password</strong><p>Set a new password for your verified admin account. Business data is unchanged.</p><input id="axNewPass" type="password" autocomplete="new-password" placeholder="New password (12+ characters)"><input id="axRepeatPass" type="password" autocomplete="new-password" placeholder="Confirm new password"><button id="axResetSave" type="button">Save New Password</button><p id="axAuthStatus" role="status"></p></div>';
+ document.body.appendChild(el);document.documentElement.style.visibility='';
+ const status=el.querySelector('#axAuthStatus'),button=el.querySelector('#axResetSave');
+ button.onclick=async()=>{
+  const password=el.querySelector('#axNewPass').value;
+  if(password.length<12){status.textContent='Choose at least 12 characters.';return}
+  if(password!==el.querySelector('#axRepeatPass').value){status.textContent='Passwords do not match.';return}
+  button.disabled=true;status.textContent='Updating password...';
+  try{
+   const r=await fetch(BASE+'/auth/v1/user',{method:'PUT',headers:{apikey:KEY,Authorization:'Bearer '+recoveryAccess,'Content-Type':'application/json'},body:JSON.stringify({password})});
+   if(!r.ok){status.textContent='Password could not be changed. Try a different strong password, or request a fresh link.';return}
+   recoveryAccess=null;sessionStorage.removeItem(STORE);
+   el.querySelector('#axNewPass').value='';el.querySelector('#axRepeatPass').value='';
+   el.remove();gate();document.getElementById('axAuthStatus').textContent='Password updated. Sign in with your new password.';
+  }catch(e){status.textContent='Network unavailable. Try again.'}
+  finally{button.disabled=false}
+ };
+}
+
 function saveBackup(){
  const data=localStorage.getItem(dataKey)||'{}';
  const url=URL.createObjectURL(new Blob([data],{type:'application/json'}));
@@ -49,7 +81,7 @@ function addLogout(){
 function gate(){
  document.body.classList.add('axAuthLocked');
  const el=document.createElement('div');el.id='axAuthGate';
- el.innerHTML='<div class="axCard"><h2>AEROVEX FILTRATION</h2><strong>Secure Admin Login</strong><p>Only the authorized admin email can sign in. Existing device records are not erased.</p><input id="axAuthEmail" type="email" autocomplete="username" value="'+OWNER+'" readonly><input id="axAuthPass" type="password" autocomplete="current-password" placeholder="Password (minimum 6 characters)"><button id="axAuthLogin">Login</button><button id="axAuthSignup">Create Admin Account</button><button id="axAuthBackup" type="button">Download Data Backup</button><p id="axAuthStatus" role="status">Sign in to open ERP.</p></div>';
+ el.innerHTML='<div class="axCard"><h2>AEROVEX FILTRATION</h2><strong>Secure Admin Login</strong><p>Only the authorized admin email can sign in. Existing device records are not erased.</p><input id="axAuthEmail" type="email" autocomplete="username" value="'+OWNER+'" readonly><input id="axAuthPass" type="password" autocomplete="current-password" placeholder="Password (minimum 6 characters)"><button id="axAuthLogin">Login</button><button id="axAuthSignup">Create Admin Account</button><button id="axAuthForgot" type="button">Forgot Password</button><button id="axAuthBackup" type="button">Download Data Backup</button><p id="axAuthStatus" role="status">Sign in to open ERP.</p></div>';
  document.body.appendChild(el);
  const status=el.querySelector('#axAuthStatus');
  async function go(kind){
@@ -65,10 +97,18 @@ function gate(){
  el.querySelector('#axAuthLogin').onclick=()=>go('login');
  el.querySelector('#axAuthSignup').onclick=()=>go('signup');
  el.querySelector('#axAuthBackup').onclick=saveBackup;
+ const forgot=el.querySelector('#axAuthForgot');
+ forgot.onclick=async()=>{
+  forgot.disabled=true;status.textContent='Requesting a password reset email...';
+  try{await sendRecovery();status.textContent='Reset link requested. Check your admin email inbox and Spam. Open the link to choose a new password.'}
+  catch(e){status.textContent='Could not send reset email. Try again shortly.'}
+  finally{setTimeout(()=>{forgot.disabled=false},60000)}
+ };
  document.documentElement.style.visibility='';
 }
 async function init(){
  sessionStorage.removeItem(STORE);
+ if(recoveryAttempt){try{await recoveryForm()}catch(e){recoveryAccess=null;gate();document.getElementById('axAuthStatus').textContent='Recovery could not be verified. Request a new reset link.'}return}
  gate();
 }
 function lockOnExit(){
